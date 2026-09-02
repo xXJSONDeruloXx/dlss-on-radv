@@ -1,0 +1,13 @@
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, binding = 1, std430) buffer Result { uint values[]; } result;
+
+void main() {
+    vec2 value = unpackHalf2x16(0x00010002u);
+    if (gl_LocalInvocationIndex == 0u) {
+        result.values[0] = packHalf2x16(vec2(value.x, 0.0));
+        result.values[1] = packHalf2x16(vec2(value.y, 0.0));
+    }
+}

@@ -1,0 +1,46 @@
+.version 8.7
+.target sm_89
+.address_size 64
+
+.visible .entry wmma_register_map(
+    .param .u64 out_ptr
+)
+.maxntid 32, 1, 1
+{
+    .reg .b64 %rd<2>;
+    .reg .b32 %r<28>;
+
+    ld.param.u64 %rd1, [out_ptr];
+    mov.b32 %r0, 0xa0000000;
+    mov.b32 %r1, 0xa0000001;
+    mov.b32 %r2, 0xa0000002;
+    mov.b32 %r3, 0xa0000003;
+    mov.b32 %r4, 0xa0000004;
+    mov.b32 %r5, 0xa0000005;
+    mov.b32 %r6, 0xa0000006;
+    mov.b32 %r7, 0xa0000007;
+    mov.b32 %r8, 0xb0000000;
+    mov.b32 %r9, 0xb0000001;
+    mov.b32 %r10, 0xb0000002;
+    mov.b32 %r11, 0xb0000003;
+    mov.b32 %r12, 0xb0000004;
+    mov.b32 %r13, 0xb0000005;
+    mov.b32 %r14, 0xb0000006;
+    mov.b32 %r15, 0xb0000007;
+    mov.b32 %r16, 0xc0000000;
+    mov.b32 %r17, 0xc0000001;
+    mov.b32 %r18, 0xc0000002;
+    mov.b32 %r19, 0xc0000003;
+    wmma.mma.sync.aligned.row.col.m16n16k16.f16.f16
+        {%r20, %r21, %r22, %r23},
+        {%r0, %r1, %r2, %r3, %r4, %r5, %r6, %r7},
+        {%r8, %r9, %r10, %r11, %r12, %r13, %r14, %r15},
+        {%r16, %r17, %r18, %r19};
+    st.global.v4.b32 [%rd1], {%r0, %r1, %r2, %r3};
+    st.global.v4.b32 [%rd1+16], {%r4, %r5, %r6, %r7};
+    st.global.v4.b32 [%rd1+32], {%r8, %r9, %r10, %r11};
+    st.global.v4.b32 [%rd1+48], {%r12, %r13, %r14, %r15};
+    st.global.v4.b32 [%rd1+64], {%r16, %r17, %r18, %r19};
+    st.global.v4.b32 [%rd1+80], {%r20, %r21, %r22, %r23};
+    ret;
+}

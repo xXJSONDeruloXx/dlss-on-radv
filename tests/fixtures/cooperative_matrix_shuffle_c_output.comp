@@ -1,0 +1,59 @@
+#version 450
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, binding = 1, std430) buffer Result { uint values[]; } result;
+
+float fragment_value(vec4 low, vec4 high, uint index) {
+    return index < 4u ? low[index] : high[index - 4u];
+}
+
+float ptx_wmma_shuffle_value(vec4 low, vec4 high, uint index, uint source_lane) {
+    vec4 shuffled_low = subgroupShuffle(low, source_lane);
+    vec4 shuffled_high = subgroupShuffle(high, source_lane);
+    return index < 4u ? shuffled_low[index] : shuffled_high[index - 4u];
+}
+
+void main() {
+    vec4 c_low = vec4(1.0, 2.0, 3.0, 4.0);
+    vec4 c_high = vec4(5.0, 6.0, 7.0, 8.0);
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a =
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>(float16_t(0.0));
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b =
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>(float16_t(0.0));
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> c =
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(float16_t(0.0));
+    for (uint component = 0u; component < 8u; ++component) {
+        uint row = ((gl_SubgroupInvocationID >> 4u) << 3u) + component;
+        uint column = gl_SubgroupInvocationID & 15u;
+        uint source_lane = ((row & 7u) << 2u) + ((column & 7u) >> 1u);
+        uint source_component = (column >= 8u ? 4u : 0u) + (row >= 8u ? 2u : 0u) + (column & 1u);
+        vec4 shuffled_low = subgroupShuffle(c_low, source_lane);
+        vec4 shuffled_high = subgroupShuffle(c_high, source_lane);
+        c[component] = float16_t(source_component < 4u ? shuffled_low[source_component] : shuffled_high[source_component - 4u]);
+    }
+    c = coopMatMulAdd(a, b, c);
+    vec4 d_low = vec4(float(c[0]), float(c[1]), float(c[2]), float(c[3]));
+    vec4 d_high = vec4(float(c[4]), float(c[5]), float(c[6]), float(c[7]));
+    uint lane = gl_SubgroupInvocationID & 31u;
+    uint row0 = lane >> 2u;
+    uint row1 = row0 + 8u;
+    uint col0 = (lane & 3u) << 1u;
+    uint col1 = col0 + 8u;
+    result.values[gl_LocalInvocationIndex * 4u + 0u] = packHalf2x16(vec2(
+            ptx_wmma_shuffle_value(d_low, d_high, row0 & 7u, (row0 >= 8u ? 16u : 0u) + col0),
+            ptx_wmma_shuffle_value(d_low, d_high, row0 & 7u, (row0 >= 8u ? 16u : 0u) + col0 + 1u)));
+    result.values[gl_LocalInvocationIndex * 4u + 1u] = packHalf2x16(vec2(
+            ptx_wmma_shuffle_value(d_low, d_high, row1 & 7u, (row1 >= 8u ? 16u : 0u) + col0),
+            ptx_wmma_shuffle_value(d_low, d_high, row1 & 7u, (row1 >= 8u ? 16u : 0u) + col0 + 1u)));
+    result.values[gl_LocalInvocationIndex * 4u + 2u] = packHalf2x16(vec2(
+            ptx_wmma_shuffle_value(d_low, d_high, row0 & 7u, (row0 >= 8u ? 16u : 0u) + col1),
+            ptx_wmma_shuffle_value(d_low, d_high, row0 & 7u, (row0 >= 8u ? 16u : 0u) + col1 + 1u)));
+    result.values[gl_LocalInvocationIndex * 4u + 3u] = packHalf2x16(vec2(
+            ptx_wmma_shuffle_value(d_low, d_high, row1 & 7u, (row1 >= 8u ? 16u : 0u) + col1),
+            ptx_wmma_shuffle_value(d_low, d_high, row1 & 7u, (row1 >= 8u ? 16u : 0u) + col1 + 1u)));
+}

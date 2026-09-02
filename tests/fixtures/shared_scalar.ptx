@@ -1,0 +1,14 @@
+.version 8.7
+.target sm_89
+.address_size 64
+.visible .entry shared_scalar_kernel()
+.maxntid 64, 1, 1
+{
+.shared .align 4 .b8 scratch[256];
+.reg .b32 %r<3>;
+mov.u32 %r1, %tid.x;
+st.shared.u32 [scratch], %r1;
+bar.sync 0;
+ld.shared.u32 %r2, [scratch];
+ret;
+}

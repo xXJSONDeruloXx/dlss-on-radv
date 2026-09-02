@@ -1,0 +1,167 @@
+diff --git a/libs/vkd3d/resource.c b/libs/vkd3d/resource.c
+--- a/libs/vkd3d/resource.c
++++ b/libs/vkd3d/resource.c
+@@ -34,6 +34,86 @@
+ static UINT global_cookie_counter;
+ static UINT global_cookie_va_timestamp;
+
++#define DLSSAMD_STRUCTURE_TYPE_D3D12_GPU_VA_INFO ((VkStructureType)1000900000)
++
++struct vkd3d_amdlss_d3d12_gpu_va_info
++{
++    VkStructureType sType;
++    const void *pNext;
++    D3D12_GPU_VIRTUAL_ADDRESS d3d12_gpu_va;
++    VkDeviceSize size;
++    uint64_t d3d12_resource;
++};
++
++typedef VkResult (VKAPI_PTR *PFN_vkRegisterD3D12GpuVirtualAddressAMDLSS)(
++        VkDevice device, D3D12_GPU_VIRTUAL_ADDRESS d3d12_gpu_va,
++        VkBuffer buffer, VkDeviceAddress vk_gpu_va, VkDeviceSize size);
++typedef VkResult (VKAPI_PTR *PFN_vkUnregisterD3D12GpuVirtualAddressAMDLSS)(
++        VkDevice device, D3D12_GPU_VIRTUAL_ADDRESS d3d12_gpu_va,
++        VkBuffer buffer);
++
++static bool vkd3d_amdlss_gpu_va_enabled(void)
++{
++    const char *value = getenv("DLSSAMD_REGISTER_GPU_VA");
++    return value && value[0] && strcmp(value, "0");
++}
++
++static bool vkd3d_amdlss_bda_bridge_enabled(void)
++{
++    const char *value = getenv("DLSSAMD_GPU_VA_BDA_BRIDGE");
++    return value && value[0] && strcmp(value, "0");
++}
++
++static void *vkd3d_amdlss_get_proc(struct d3d12_device *device, const char *name)
++{
++    void *proc;
++
++    if (device->vk_procs.vkGetDeviceProcAddr) {
++        proc = (void *)device->vk_procs.vkGetDeviceProcAddr(device->vk_device, name);
++        TRACE("AMDLSS GPU-VA device lookup name %s proc %p.\n", name, proc);
++        if (proc)
++            return proc;
++    }
++
++    if (device->vkd3d_instance && device->vkd3d_instance->vk_procs.vkGetDeviceProcAddr) {
++        proc = (void *)device->vkd3d_instance->vk_procs.vkGetDeviceProcAddr(
++                device->vk_device, name);
++        TRACE("AMDLSS GPU-VA instance-device lookup name %s proc %p.\n", name, proc);
++        if (proc)
++            return proc;
++    }
++
++    if (device->vkd3d_instance &&
++            device->vkd3d_instance->vk_global_procs.vkGetInstanceProcAddr) {
++        proc = (void *)device->vkd3d_instance->vk_global_procs.vkGetInstanceProcAddr(
++                device->vkd3d_instance->vk_instance, name);
++        TRACE("AMDLSS GPU-VA global lookup name %s proc %p.\n", name, proc);
++        if (proc)
++            return proc;
++    }
++
++    TRACE("AMDLSS GPU-VA lookup failed name %s.\n", name);
++    return NULL;
++}
++
++static void vkd3d_amdlss_register_resource(struct d3d12_resource *resource)
++{
++    struct d3d12_device *device;
++    PFN_vkRegisterD3D12GpuVirtualAddressAMDLSS register_gpu_va;
++
++    if (!vkd3d_amdlss_gpu_va_enabled() || !resource ||
++            !d3d12_resource_is_buffer(resource) || !resource->res.va ||
++            !resource->res.vk_buffer || !resource->desc.Width)
++        return;
++    device = resource->device;
++    register_gpu_va = (PFN_vkRegisterD3D12GpuVirtualAddressAMDLSS)
++            vkd3d_amdlss_get_proc(device, "vkRegisterD3D12GpuVirtualAddressAMDLSS");
++    if (register_gpu_va) {
++        register_gpu_va(device->vk_device, resource->res.va,
++                resource->res.vk_buffer, 0,
++                resource->desc.Width);
++        return;
++    }
++
++    if (!vkd3d_amdlss_bda_bridge_enabled() ||
++            !device->vk_procs.vkGetBufferDeviceAddress)
++        return;
++    {
++        struct vkd3d_amdlss_d3d12_gpu_va_info bridge = { 0 };
++        VkBufferDeviceAddressInfo address_info = { 0 };
++        VkDeviceAddress address;
++
++        bridge.sType = DLSSAMD_STRUCTURE_TYPE_D3D12_GPU_VA_INFO;
++        bridge.d3d12_gpu_va = resource->res.va;
++        bridge.size = resource->desc.Width;
++        bridge.d3d12_resource = (uint64_t)(uintptr_t)resource;
++        address_info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
++        address_info.pNext = &bridge;
++        address_info.buffer = resource->res.vk_buffer;
++        address = device->vk_procs.vkGetBufferDeviceAddress(
++                device->vk_device, &address_info);
++        TRACE("AMDLSS GPU-VA BDA bridge buffer %p va %#"PRIx64
++                " target %#"PRIx64" size %#"PRIx64".\n",
++                resource->res.vk_buffer, resource->res.va, address,
++                resource->desc.Width);
++    }
++}
++
++static void vkd3d_amdlss_unregister_resource(struct d3d12_resource *resource)
++{
++    struct d3d12_device *device;
++    PFN_vkUnregisterD3D12GpuVirtualAddressAMDLSS unregister_gpu_va;
++
++    if (!vkd3d_amdlss_gpu_va_enabled() || !resource ||
++            !d3d12_resource_is_buffer(resource) || !resource->res.va ||
++            !resource->res.vk_buffer)
++        return;
++    device = resource->device;
++    unregister_gpu_va = (PFN_vkUnregisterD3D12GpuVirtualAddressAMDLSS)
++            vkd3d_amdlss_get_proc(device, "vkUnregisterD3D12GpuVirtualAddressAMDLSS");
++    if (unregister_gpu_va)
++        unregister_gpu_va(device->vk_device, resource->res.va,
++                resource->res.vk_buffer);
++}
++
+ static bool d3d12_resource_supports_small_resource_alignment(const D3D12_RESOURCE_DESC1 *desc,
+         const struct vkd3d_format *format);
+
+@@ -3974,6 +4054,8 @@ static void d3d12_resource_destroy(struct d3d12_resource *resource, struct d3d12
+ {
+     const struct vkd3d_vk_device_procs *vk_procs = &device->vk_procs;
+
++    vkd3d_amdlss_unregister_resource(resource);
++
+     if (resource->flags & VKD3D_RESOURCE_RESERVED)
+         d3d12_resource_wait_for_sparse_init(resource);
+
+@@ -4537,6 +4619,8 @@ HRESULT d3d12_resource_create_committed(struct d3d12_device *device, const D3D12
+         object->res.va = object->mem.resource.va;
+     }
+
++    vkd3d_amdlss_register_resource(object);
++
+     object->priority.allows_dynamic_residency =
+         device->device_info.pageable_device_memory_features.pageableDeviceLocalMemory &&
+         object->mem.chunk == NULL /* not suballocated */ &&
+@@ -4753,6 +4837,8 @@ HRESULT d3d12_resource_create_placed(struct d3d12_device *device, const D3D12_RESOURCE_DESC1 *desc,
+         object->res.va = object->mem.resource.va;
+     }
+
++    vkd3d_amdlss_register_resource(object);
++
+     if (vkd3d_resource_can_be_vrs(device, &heap->desc.Properties, desc))
+     {
+         /* Make the implicit VRS view here... */
+@@ -4878,6 +4964,7 @@ HRESULT d3d12_resource_create_reserved(struct d3d12_device *device,
+         }
+
+         vkd3d_va_map_insert(&device->memory_allocator.va_map, &object->res);
++        vkd3d_amdlss_register_resource(object);
+     }
+
+     if (VKD3D_CONFIG_FLAG_IS_SET(DEBUG_UTILS))

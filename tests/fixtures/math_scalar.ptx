@@ -1,0 +1,29 @@
+.version 8.7
+.target sm_89
+.address_size 64
+.visible .entry math_scalar_kernel(
+.param .f32 math_scalar_kernel_param_0
+)
+.maxntid 64, 1, 1
+{
+.reg .pred %p<2>;
+.reg .b16 %rs<4>;
+.reg .f32 %f<8>;
+.reg .b32 %r<4>;
+.reg .f16 low, high;
+ld.param.f32 %f1, [math_scalar_kernel_param_0];
+cvt.rn.f16.f32 %rs1, %f1;
+cvt.f32.f16 %f2, %rs1;
+add.ftz.f32 %f3, %f1, %f2;
+fma.rn.ftz.f32 %f4, %f1, %f2, %f3;
+mul.f16 %rs2, %rs1, %rs1;
+cvt.rn.f16x2.f32 %r1, %f3, %f4;
+mov.b32 {low, high}, %r1;
+cvt.f32.f16 %f5, low;
+cvt.f32.f16 %f6, high;
+setp.gt.f32 %p1, %f4, %f3;
+@%p1 bra $done;
+mov.u32 %r2, 0;
+$done:
+ret;
+}

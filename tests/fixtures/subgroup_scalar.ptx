@@ -1,0 +1,13 @@
+.version 8.7
+.target sm_89
+.address_size 64
+.visible .entry subgroup_scalar_kernel()
+.maxntid 64, 1, 1
+{
+.reg .pred %p<2>;
+.reg .b32 %r<3>;
+mov.u32 %r1, %tid.x;
+shfl.sync.bfly.b32 %r2|%p1, %r1, 1, 31, 0xffffffff;
+st.global.u32 [%r1], %r2;
+ret;
+}

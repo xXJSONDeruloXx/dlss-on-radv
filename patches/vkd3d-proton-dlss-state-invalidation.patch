@@ -1,0 +1,14 @@
+diff --git a/libs/vkd3d/command_list_vkd3d_ext.c b/libs/vkd3d/command_list_vkd3d_ext.c
+--- a/libs/vkd3d/command_list_vkd3d_ext.c
++++ b/libs/vkd3d/command_list_vkd3d_ext.c
+@@ -107,4 +107,10 @@ static HRESULT STDMETHODCALLTYPE d3d12_command_list_vkd3d_ext_LaunchCubinShaderEx(d3d12_command_list_vkd3d_ext_iface *iface, D3D12_CUBIN_DATA_HANDLE *handle, UINT32 block_x, UINT32 block_y, UINT32 block_z, UINT32 smem_size, const void *params, UINT32 param_size, const void *raw_params, UINT32 raw_params_count)
+     vk_procs = &command_list->device->vk_procs;
+     VK_CALL(vkCmdCuLaunchKernelNVX(command_list->cmd.vk_command_buffer, &launchInfo));
++
++    /* The NVX bridge may bind a private compute pipeline and descriptor set.
++     * Make VKD3D re-emit its own state before the next D3D12 command. */
++    d3d12_command_list_invalidate_current_pipeline(command_list, true);
++    d3d12_command_list_invalidate_root_parameters(command_list,
++            &command_list->compute_bindings, true, &command_list->graphics_bindings);
+     return S_OK;
+ }

@@ -1,0 +1,22 @@
+.version 8.7
+.target sm_89
+.address_size 64
+
+.visible .entry wmma_native_c_copy(
+    .param .u64 out_ptr
+)
+.maxntid 32, 1, 1
+{
+    .reg .b64 %rd<3>;
+    .reg .b32 %r<25>;
+    ld.param.u64 %rd1, [out_ptr];
+    mov.b32 %r16, 0x40003c00;
+    mov.b32 %r17, 0x44004200;
+    mov.b32 %r18, 0x48004600;
+    mov.b32 %r19, 0x4c004a00;
+    mov.u32 %r24, %tid.x;
+    mul.wide.u32 %rd2, %r24, 16;
+    add.u64 %rd1, %rd1, %rd2;
+    st.global.v4.b32 [%rd1], {%r16, %r17, %r18, %r19};
+    ret;
+}

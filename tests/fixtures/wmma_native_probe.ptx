@@ -1,0 +1,37 @@
+.version 8.7
+.target sm_89
+.address_size 64
+
+.visible .entry wmma_native_probe(
+    .param .u64 out_ptr
+)
+.maxntid 32, 1, 1
+{
+    .reg .b64 %rd<2>;
+    .reg .b32 %r<16>;
+
+    ld.param.u64 %rd1, [out_ptr];
+    mov.b32 %r0, 0x00010002;
+    mov.b32 %r1, 0x00030004;
+    mov.b32 %r2, 0x00050006;
+    mov.b32 %r3, 0x00070008;
+    mov.b32 %r4, 0x0009000a;
+    mov.b32 %r5, 0x000b000c;
+    mov.b32 %r6, 0x000d000e;
+    mov.b32 %r7, 0x000f0010;
+    mov.b32 %r8, 0x00110012;
+    mov.b32 %r9, 0x00130014;
+    mov.b32 %r10, 0x00150016;
+    mov.b32 %r11, 0x00170018;
+    mov.b32 %r12, 0x0019001a;
+    mov.b32 %r13, 0x001b001c;
+    mov.b32 %r14, 0x001d001e;
+    mov.b32 %r15, 0x001f0020;
+    wmma.mma.sync.aligned.row.col.m16n16k16.f16.f16
+        {%r0, %r1, %r2, %r3},
+        {%r0, %r1, %r2, %r3, %r4, %r5, %r6, %r7},
+        {%r8, %r9, %r10, %r11, %r12, %r13, %r14, %r15},
+        {%r0, %r1, %r2, %r3};
+    st.global.v4.b32 [%rd1], {%r0, %r1, %r2, %r3};
+    ret;
+}

@@ -1,0 +1,39 @@
+#version 450
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, binding = 1, std430) buffer Result { uint values[]; } result;
+shared float16_t matrix_data[256];
+
+float fragment_value(vec4 low, vec4 high, uint index) {
+    return index < 4u ? low[index] : high[index - 4u];
+}
+
+void main() {
+    vec4 c_low = vec4(1.0, 2.0, 3.0, 4.0);
+    vec4 c_high = vec4(5.0, 6.0, 7.0, 8.0);
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA> a =
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseA>(float16_t(0.0));
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB> b =
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>(float16_t(0.0));
+    coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator> c =
+            coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseAccumulator>(float16_t(0.0));
+    for (uint component = 0u; component < 8u; ++component) {
+        uint row = ((gl_SubgroupInvocationID >> 4u) << 3u) + component;
+        uint column = gl_SubgroupInvocationID & 15u;
+        uint source_lane = ((row & 7u) << 2u) + ((column & 7u) >> 1u);
+        uint source_component = (column >= 8u ? 4u : 0u) + (row >= 8u ? 2u : 0u) + (column & 1u);
+        c[component] = float16_t(subgroupShuffle(fragment_value(c_low, c_high, source_component), source_lane));
+    }
+    c = coopMatMulAdd(a, b, c);
+    coopMatStore(c, matrix_data, 0u, 16u, gl_CooperativeMatrixLayoutRowMajor);
+    subgroupBarrier();
+    for (uint i = gl_LocalInvocationIndex; i < 128u; i += 32u) {
+        uint element = i * 2u;
+        result.values[i] = packHalf2x16(vec2(float(matrix_data[element]), float(matrix_data[element + 1u])));
+    }
+}

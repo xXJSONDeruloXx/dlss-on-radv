@@ -1,0 +1,16 @@
+# Local feature binaries, generated shader output, and captured runtime data.
+*.dll
+*.exe
+*.dmp
+*.raw
+*.bin
+*.log
+*.ptx
+!tests/fixtures/*.ptx
+captures/
+artifacts/
+evidence/
+build/
+__pycache__/
+.pytest_cache/
+.venv/

@@ -1,0 +1,15 @@
+#version 450
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_KHR_shader_subgroup_basic : require
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+layout(set = 0, binding = 1, std430) buffer Result { uint values[]; } result;
+
+void main() {
+    vec4 value = vec4(gl_SubgroupInvocationID * 10u) + vec4(0.0, 1.0, 2.0, 3.0);
+    vec4 shuffled = subgroupShuffle(value, (gl_SubgroupInvocationID + 8u) & 31u);
+    result.values[gl_LocalInvocationIndex * 4u + 0u] = floatBitsToUint(shuffled.x);
+    result.values[gl_LocalInvocationIndex * 4u + 1u] = floatBitsToUint(shuffled.y);
+    result.values[gl_LocalInvocationIndex * 4u + 2u] = floatBitsToUint(shuffled.z);
+    result.values[gl_LocalInvocationIndex * 4u + 3u] = floatBitsToUint(shuffled.w);
+}

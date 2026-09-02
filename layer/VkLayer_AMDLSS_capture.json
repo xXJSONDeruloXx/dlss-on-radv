@@ -1,0 +1,11 @@
+{
+  "file_format_version": "1.0.0",
+  "layer": {
+    "name": "VK_LAYER_AMDLSS_capture",
+    "type": "GLOBAL",
+    "library_path": "libVkLayer_AMDLSS_capture.so",
+    "api_version": "1.3.0",
+    "implementation_version": "1",
+    "description": "DLSS-on-RADV NVX CUDA bridge capture layer"
+  }
+}

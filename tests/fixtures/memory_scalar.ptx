@@ -1,0 +1,15 @@
+.version 8.7
+.target sm_89
+.address_size 64
+.visible .entry memory_scalar_kernel(
+.param .u64 memory_scalar_kernel_param_0
+)
+.maxntid 64, 1, 1
+{
+.reg .b64 %rd<2>;
+.reg .b32 %r<2>;
+ld.param.u64 %rd1, [memory_scalar_kernel_param_0];
+ld.global.u32 %r1, [%rd1];
+st.global.u32 [%rd1+4], %r1;
+ret;
+}
